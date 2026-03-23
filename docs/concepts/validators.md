@@ -743,6 +743,83 @@ Internally, validators defined using [the decorator](#using-the-decorator-patter
 form counterpart and added last after the existing metadata for the field. This means that the same ordering
 logic applies.
 
+### Validators with inheritance
+
+When using model validators with inheritance, validators are executed from the subclass to the base class
+(outside-in). This means:
+
+- **`before` validators**: subclass validators run before base class validators.
+- **`after` validators**: subclass validators run after base class validators.
+- **`wrap` validators**: subclass validators wrap around base class validators.
+
+For example, given a base class with a `wrap` validator and a subclass with `before`, `after`, and `wrap`
+validators:
+
+```python {lint="skip" test="skip"}
+from pydantic import BaseModel, model_validator
+
+
+class Base(BaseModel):
+    @model_validator(mode='wrap')
+    @classmethod
+    def base_wrap(cls, data, handler):
+        print('BEGIN base_wrap')
+        result = handler(data)
+        print('END base_wrap')
+        return result
+
+    @model_validator(mode='before')
+    @classmethod
+    def base_before(cls, data):
+        print('base_before')
+        return data
+
+    @model_validator(mode='after')
+    def base_after(self):
+        print('base_after')
+        return self
+
+
+class Sub(Base):
+    @model_validator(mode='wrap')
+    @classmethod
+    def sub_wrap(cls, data, handler):
+        print('BEGIN sub_wrap')
+        result = handler(data)
+        print('END sub_wrap')
+        return result
+
+    @model_validator(mode='before')
+    @classmethod
+    def sub_before(cls, data):
+        print('sub_before')
+        return data
+
+    @model_validator(mode='after')
+    def sub_after(self):
+        print('sub_after')
+        return self
+```
+
+The execution order will be:
+
+```
+BEGIN sub_wrap
+BEGIN base_wrap
+sub_before
+base_before
+base_after
+END base_wrap
+sub_after
+END sub_wrap
+```
+
+This ordering is different from Pydantic V1, where parent/root validators were called before child validators.
+
+!!! note
+    An `after` validator defined on a subclass will **not** be wrapped by a `wrap` validator on the base class.
+    Only `before` validators from the subclass are included inside the base class's `wrap` validator.
+
 ## Special types
 
 Pydantic provides a few special utilities that can be used to customize validation.
